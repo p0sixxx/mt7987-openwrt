@@ -16,7 +16,7 @@ jobs:
       TARGET: mediatek
       SUBTARGET: filogic
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install build dependencies
         run: |
@@ -42,11 +42,15 @@ jobs:
         working-directory: sdk
         run: |
           set -euo pipefail
-          grep -q '^src-git base ' feeds.conf.default || \
-            echo "src-git base https://github.com/openwrt/openwrt.git;v${VERSION}" >> feeds.conf.default
+          # The SDK ships a "base" feed (src-git --root=package base ...); add it only if missing
+          cat feeds.conf.default
+          grep -qE '^src-git( --root=[^ ]+)? base ' feeds.conf.default || \
+            echo "src-git --root=package base https://github.com/openwrt/openwrt.git;v${VERSION}" >> feeds.conf.default
           ./scripts/feeds update base
           ./scripts/feeds install -p base mt76
-          PKG=feeds/base/package/kernel/mt76
+          PKG=$(dirname "$(readlink -f package/feeds/base/mt76/Makefile)")
+          echo "mt76 package dir: $PKG"
+          test -d "$PKG/patches"
           cp ../patches/mt76/*.patch "$PKG/patches/"
           # Bump release so apk treats the patched build as newer than the official one
           REL=$(sed -n 's/^PKG_RELEASE:=//p' "$PKG/Makefile")
@@ -74,7 +78,7 @@ jobs:
           ls -l ../out
           test "$(ls ../out | wc -l)" -eq 3
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: mt76-txwi-${{ inputs.version }}
           path: out/*.apk
