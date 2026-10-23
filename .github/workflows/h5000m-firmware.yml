@@ -7,6 +7,7 @@ name: H5000M firmware (official kernel + tweaks)
 #  - mt76 rebuilt with the txwi fix (openwrt/mt76#1043)
 #  - luci + luci-app-h5000m-fancontrol baked into the image
 #  - EEE off on the RTL8221B LAN port (eth0) via ethtool hotplug (25.12 ALDPS bug)
+#  - default WiFi country (input wifi_country), else hostapd fails on regdomain 00
 
 on:
   workflow_dispatch:
@@ -23,6 +24,10 @@ on:
         description: Tag in the image file name (letters, digits, dot, dash)
         default: custom
         required: true
+      wifi_country:
+        description: Default WiFi country (ISO 3166-1 alpha-2)
+        default: RU
+        required: true
       extra_packages:
         description: Extra packages for the image (space separated, optional)
         default: ""
@@ -35,6 +40,7 @@ env:
   PROFILE: hiveton_h5000m
   COOLING_MAPS: /thermal-zones/cpu-thermal/cooling-maps
   IMAGE_NAME: ${{ inputs.image_name }}
+  WIFI_COUNTRY: ${{ inputs.wifi_country }}
 
 jobs:
   build:
@@ -139,6 +145,11 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$IMAGE_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { echo "bad image_name: '$IMAGE_NAME'"; exit 1; }
+          [[ "$WIFI_COUNTRY" =~ ^[A-Z]{2}$ ]] || { echo "bad wifi_country: '$WIFI_COUNTRY' (two capital letters)"; exit 1; }
+          sed -i "s/@COUNTRY@/${WIFI_COUNTRY}/g" \
+            "$GITHUB_WORKSPACE/files/etc/board.d/99-h5000m-wifi-country" \
+            "$GITHUB_WORKSPACE/files/etc/uci-defaults/90-h5000m-wifi-country"
+          ! grep -rq '@COUNTRY@' "$GITHUB_WORKSPACE/files"
           make image PROFILE="$PROFILE" EXTRA_IMAGE_NAME="$IMAGE_NAME" FILES="$GITHUB_WORKSPACE/files" \
             PACKAGES="luci luci-app-h5000m-fancontrol kmod-mt7996e ethtool ${{ inputs.extra_packages }}"
           ls -l bin/targets/${TARGET}/${SUBTARGET}/
@@ -179,6 +190,13 @@ jobs:
           R1=$(find ../cmp/ours -name root -type f)
           unsquashfs -ll "$R1" etc/hotplug.d/iface/99-h5000m-eee-off | grep -F '99-h5000m-eee-off' \
             || { echo "EEE hotplug script missing from image"; exit 1; }
+          echo "--- WiFi country (${WIFI_COUNTRY}) in rootfs:"
+          rm -rf ../cmp/rootfs
+          unsquashfs -q -d ../cmp/rootfs "$R1" etc/board.d etc/uci-defaults >/dev/null
+          grep -H "ucidef_set_country \"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/board.d/99-h5000m-wifi-country \
+            || { echo "WiFi country board.d script missing or wrong"; exit 1; }
+          grep -H "COUNTRY=\"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/uci-defaults/90-h5000m-wifi-country \
+            || { echo "WiFi country uci-defaults script missing or wrong"; exit 1; }
           mkdir -p ../release
           cp "$IMG" "$MAN" ../release/
           cp ../localpkgs/*.apk ../release/
