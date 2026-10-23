@@ -25,9 +25,37 @@ on:
         default: custom
         required: true
       wifi_country:
-        description: Default WiFi country (ISO 3166-1 alpha-2)
+        description: Default WiFi country
+        type: choice
         default: RU
-        required: true
+        options:
+          - RU
+          - BY
+          - KZ
+          - UZ
+          - KG
+          - AM
+          - GE
+          - AZ
+          - UA
+          - MD
+          - CN
+          - US
+          - DE
+          - GB
+          - FR
+          - PL
+          - FI
+          - EE
+          - LV
+          - LT
+          - TR
+          - IL
+          - AE
+          - TH
+          - VN
+          - JP
+          - KR
       extra_packages:
         description: Extra packages for the image (space separated, optional)
         default: ""

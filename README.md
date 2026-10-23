@@ -124,7 +124,7 @@ GitHub Actions → **H5000M firmware (official kernel + tweaks)** → **Run work
 | `version` | `25.12.6` | Релиз OpenWrt. Должен содержать профиль `hiveton_h5000m` (есть начиная с 25.12.6). |
 | `fancontrol_ref` | `v2.1.0` | Тег или ветка [luci-app-h5000m-fancontrol](https://github.com/FAN789/luci-app-h5000m-fancontrol). |
 | `image_name` | `custom` | Метка в имени файла прошивки: `openwrt-<version>-<image_name>-…`. Буквы, цифры, точка, дефис. |
-| `wifi_country` | `RU` | WiFi-регион по умолчанию, две заглавные буквы (ISO 3166-1 alpha-2). |
+| `wifi_country` | `RU` | WiFi-регион по умолчанию, выбор из списка. Нужной страны нет — добавьте её код (ISO 3166-1 alpha-2) в `options` в workflow. |
 | `extra_packages` | — | Дополнительные пакеты в образ через пробел, например `luci-i18n-base-ru kmod-usb-net-qmi-wwan`. |
 
 Этапы:
