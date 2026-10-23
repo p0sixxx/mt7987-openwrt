@@ -8,6 +8,7 @@ name: H5000M firmware (official kernel + tweaks)
 #  - luci + luci-app-h5000m-fancontrol baked into the image
 #  - EEE off on the RTL8221B LAN port (eth0) via ethtool hotplug (25.12 ALDPS bug)
 #  - default WiFi country (input wifi_country), else hostapd fails on regdomain 00
+#  - WiFi enabled by default on fresh install: SSID OpenWrt, open network
 
 on:
   workflow_dispatch:
@@ -397,7 +398,7 @@ jobs:
           echo "WIFI_COUNTRY=${WIFI_COUNTRY}" >> "$GITHUB_ENV"
           echo "WiFi country: ${WIFI_COUNTRY_INPUT}"
           sed -i "s/@COUNTRY@/${WIFI_COUNTRY}/g" \
-            "$GITHUB_WORKSPACE/files/etc/board.d/99-h5000m-wifi-country" \
+            "$GITHUB_WORKSPACE/files/etc/board.d/99-h5000m-wifi-defaults" \
             "$GITHUB_WORKSPACE/files/etc/uci-defaults/90-h5000m-wifi-country"
           ! grep -rq '@COUNTRY@' "$GITHUB_WORKSPACE/files"
           make image PROFILE="$PROFILE" EXTRA_IMAGE_NAME="$IMAGE_NAME" FILES="$GITHUB_WORKSPACE/files" \
@@ -443,8 +444,10 @@ jobs:
           echo "--- WiFi country (${WIFI_COUNTRY}) in rootfs:"
           rm -rf ../cmp/rootfs
           unsquashfs -q -d ../cmp/rootfs "$R1" etc/board.d etc/uci-defaults >/dev/null
-          grep -H "ucidef_set_country \"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/board.d/99-h5000m-wifi-country \
+          grep -H "ucidef_set_country \"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/board.d/99-h5000m-wifi-defaults \
             || { echo "WiFi country board.d script missing or wrong"; exit 1; }
+          grep -H 'ucidef_set_wireless all "OpenWrt" none' ../cmp/rootfs/etc/board.d/99-h5000m-wifi-defaults \
+            || { echo "WiFi enabled-by-default setting missing"; exit 1; }
           grep -H "COUNTRY=\"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/uci-defaults/90-h5000m-wifi-country \
             || { echo "WiFi country uci-defaults script missing or wrong"; exit 1; }
           mkdir -p ../release

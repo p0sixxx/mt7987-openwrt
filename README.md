@@ -35,7 +35,8 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 | 2 | **Device tree: удалены 3 режима вентилятора** `cpu-active-high`, `cpu-active-low`, `cpu-passive` | Первая ступень в `mt7987.dtsi` включается с **40 °C** на PWM 128/255 — вентилятор громко крутится практически всегда. | `scripts/fit-dtb-patch.py` + workflow |
 | 3 | **luci-app-h5000m-fancontrol** в образе | Управление вентилятором по кривой (silent / balanced / performance / custom) с гистерезисом и задержкой сброса оборотов. | собирается в SDK |
 | 4 | **EEE off на LAN-порту `eth0` (RTL8221B)** | Патч `720-04-net-phy-realtek-setup-aldps` в 25.12 пишет `PHYCR1` в `MDIO_MMD_VEND1` вместо `VEND2`; на линках 1G/100M LAN сильно тормозит. В main исправлено коммитом [5652b98952](https://github.com/openwrt/openwrt/commit/5652b98952c4da76060bbe051b521da3dba7164f), в 25.12 не перенесено. | `files/etc/hotplug.d/iface/99-h5000m-eee-off` + `ethtool` |
-| 5 | **WiFi-регион по умолчанию** (параметр `wifi_country`, по умолчанию `RU`) | Для H5000M регион в `board.json` не задан, радио получают `00`. hostapd отказывается работать на большинстве каналов 5 ГГц («Region unspecified»), а так как 2.4 и 5 ГГц висят на одном `phy0`, падают **обе** сети. | `files/etc/board.d/99-h5000m-wifi-country`, `files/etc/uci-defaults/90-h5000m-wifi-country` |
+| 5 | **WiFi-регион по умолчанию** (параметр `wifi_country`, по умолчанию `RU`) | Для H5000M регион в `board.json` не задан, радио получают `00`. hostapd отказывается работать на большинстве каналов 5 ГГц («Region unspecified»), а так как 2.4 и 5 ГГц висят на одном `phy0`, падают **обе** сети. | `files/etc/board.d/99-h5000m-wifi-defaults`, `files/etc/uci-defaults/90-h5000m-wifi-country` |
+| 6 | **WiFi включён сразу после установки**: SSID `OpenWrt` на 2.4 и 5 ГГц, **без пароля** | В ванильной OpenWrt WiFi после установки выключен — без кабеля к роутеру не подключиться. | `files/etc/board.d/99-h5000m-wifi-defaults` |
 
 Дополнительно в образ ставятся `luci` и `ethtool`. Всё остальное — как в официальном
 профиле `hiveton_h5000m`.
@@ -113,6 +114,17 @@ txp->fw.flags |= cpu_to_le16(MT_CT_INFO_APPLY_TXD);
 
 Код страны подставляется в оба скрипта при сборке (плейсхолдер `@COUNTRY@`).
 
+### WiFi по умолчанию
+
+Тот же `board.d`-скрипт вызывает `ucidef_set_wireless all "OpenWrt" none`. При генерации
+конфига OpenWrt создаёт на обоих диапазонах открытую точку `OpenWrt` и включает её
+(`disabled='0'`). Срабатывает только при генерации `board.json` — на первой загрузке
+после прошивки без сохранения настроек или после сброса. При sysupgrade с сохранением
+настроек существующий конфиг WiFi не меняется.
+
+> ⚠️ Сразу после первой загрузки сеть открыта, а у root нет пароля — любой рядом может
+> зайти в LuCI. Первым делом задайте пароль root и пароль WiFi.
+
 ---
 
 ## Сборка
@@ -153,7 +165,7 @@ GitHub Actions → **H5000M firmware (official kernel + tweaks)** → **Run work
 - **sha256 ядра в нашем образе равен sha256 ядра в официальном sysupgrade;**
 - в DTB нашего образа нет `cpu-active-high/low`, `cpu-passive`, но есть `cpu-active-hot`;
 - в rootfs лежит EEE-скрипт;
-- в rootfs лежат оба скрипта WiFi-региона с нужной страной.
+- в rootfs лежат оба скрипта WiFi-региона с нужной страной и настройка WiFi по умолчанию.
 
 Пример успешного вывода шага **Verify image**:
 
@@ -294,7 +306,8 @@ reboot
 
 ## Проверка после прошивки
 
-По умолчанию: `192.168.1.1`, root без пароля, **WiFi выключен** — как в ванильной OpenWrt.
+По умолчанию: `192.168.1.1`, root без пароля, **WiFi включён**: открытая точка `OpenWrt`
+на 2.4 и 5 ГГц. При sysupgrade с сохранением настроек остаётся ваш конфиг WiFi.
 
 ```sh
 cat /etc/openwrt_release | grep DESCRIPTION
@@ -313,7 +326,7 @@ dmesg | grep -iE 'mt7996|eeprom' | head
 Сразу после прошивки:
 
 1. задать пароль root;
-2. включить WiFi и задать пароль (Network → Wireless);
+2. задать пароль WiFi (Network → Wireless → Edit → Wireless Security), при желании сменить SSID;
 3. выбрать профиль вентилятора — по умолчанию `balanced`, для тишины `silent`;
 4. *(по желанию)* Network → Firewall → включить software и hardware flow offloading —
    в ванильной сборке оба выключены, а PPE на MT7987 работает.
@@ -353,7 +366,7 @@ patches/mt76/9990-…-always-fill-txwi-…patch     патч mt76
 scripts/fit-dtb-patch.py                        правка DTB внутри FIT (libfdt)
 files/                                          файлы, добавляемые в rootfs (FILES= ImageBuilder)
   etc/hotplug.d/iface/99-h5000m-eee-off         EEE off на eth0
-  etc/board.d/99-h5000m-wifi-country            регион в board.json (новый конфиг)
+  etc/board.d/99-h5000m-wifi-defaults           регион + WiFi включён, SSID OpenWrt (новый конфиг)
   etc/uci-defaults/90-h5000m-wifi-country       регион для радио без страны (после обновления)
 ```
 
@@ -373,6 +386,7 @@ python3 scripts/fit-dtb-patch.py patch kernel.bin out.bin --delete /path/node [-
 | mt76 TXWI | фикс из mt76#1043 попадёт в mt76, который использует релиз 25.12.x |
 | EEE off | в 25.12 перенесут исправление ALDPS (5652b98952) |
 | WiFi-регион | можно оставить: просто задаёт регион по умолчанию |
+| WiFi по умолчанию | по вкусу: удалить строку `ucidef_set_wireless` в `board.d`-скрипте |
 | DTS вентилятора | оставить, пока используется fancontrol |
 
 При выходе нового 25.12.x достаточно запустить workflow с новой версией — проверки CI

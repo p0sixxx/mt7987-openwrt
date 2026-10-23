@@ -1,0 +1,22 @@
+# Hiveton H5000M: defaults for freshly generated wireless config.
+#  - country: with the stock world regdomain "00" hostapd refuses most 5 GHz
+#    channels ("Region unspecified") and, since both bands share phy0, both
+#    APs go down. @COUNTRY@ is replaced at build time.
+#  - WiFi enabled out of the box: SSID "OpenWrt" on both bands, no password.
+# Only applies when /etc/board.json is generated (first boot / factory reset);
+# configs kept across sysupgrade are not touched.
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+case "$(board_name)" in
+hiveton,h5000m)
+	ucidef_set_country "@COUNTRY@"
+	ucidef_set_wireless all "OpenWrt" none
+	;;
+esac
+
+board_config_flush
+
+exit 0
