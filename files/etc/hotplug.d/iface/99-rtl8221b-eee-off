@@ -1,12 +1,16 @@
 #!/bin/sh
-# Hiveton H5000M: LAN port eth0 (RTL8221B) crawls on 1G/100M links with EEE on.
+# RTL8221B port eth0 (Hiveton H5000M: LAN, GL.iNet Beryl 7: WAN) crawls on
+# 1G/100M links with EEE on.
 # Root cause: OpenWrt 25.12.x patch 720-04-net-phy-realtek-setup-aldps writes
 # PHYCR1 in MDIO_MMD_VEND1 instead of VEND2; fixed in main by 5652b98952, not
 # backported to 25.12. Disabling EEE works around it without touching the kernel.
 # Remove this file once the release contains the fix.
 
 [ "$ACTION" = "ifup" ] || exit 0
-[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "hiveton,h5000m" ] || exit 0
+case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+hiveton,h5000m|glinet,gl-mt3600be) ;;
+*) exit 0 ;;
+esac
 command -v ethtool >/dev/null 2>&1 || exit 0
 
 DEV=eth0
@@ -14,6 +18,6 @@ DEV=eth0
 
 if ethtool --show-eee "$DEV" 2>/dev/null | grep -qE 'EEE status: *(enabled|active)'; then
 	ethtool --set-eee "$DEV" eee off 2>/dev/null && \
-		logger -t h5000m-eee "EEE disabled on $DEV (RTL8221B workaround)"
+		logger -t rtl8221b-eee "EEE disabled on $DEV (RTL8221B workaround)"
 fi
 exit 0

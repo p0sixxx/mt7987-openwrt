@@ -1,18 +1,27 @@
-name: H5000M firmware (official kernel + tweaks)
+name: MT7987 firmware (H5000M / Beryl 7, official kernel + tweaks)
 
+# Devices: Hiveton/AirPi H5000M, GL.iNet Beryl 7 (GL-MT3600BE) - both MT7987A,
+# MT799x WiFi (mt7996e driver), RTL8221B on eth0, PWM fan.
 # Official OpenWrt kernel byte for byte (vermagic of the release), with:
 #  - the 3 fan cooling maps removed from the device tree inside the kernel FIT
 #    (fan is then driven by luci-app-h5000m-fancontrol; CPU throttling and
 #    hot/critical trips stay in the kernel)
 #  - mt76 rebuilt with the txwi fix (openwrt/mt76#1043)
 #  - luci + luci-app-h5000m-fancontrol baked into the image
-#  - EEE off on the RTL8221B LAN port (eth0) via ethtool hotplug (25.12 ALDPS bug)
+#  - EEE off on the RTL8221B port (eth0) via ethtool hotplug (25.12 ALDPS bug)
 #  - default WiFi country (input wifi_country), else hostapd fails on regdomain 00
 #  - WiFi enabled by default on fresh install: SSID OpenWrt, open network
 
 on:
   workflow_dispatch:
     inputs:
+      device:
+        description: Device
+        type: choice
+        default: "hiveton_h5000m - Hiveton/AirPi H5000M"
+        options:
+          - "hiveton_h5000m - Hiveton/AirPi H5000M"
+          - "glinet_gl-mt3600be - GL.iNet Beryl 7 (GL-MT3600BE)"
       version:
         description: OpenWrt release
         default: 25.12.6
@@ -285,7 +294,7 @@ env:
   VERSION: ${{ inputs.version }}
   TARGET: mediatek
   SUBTARGET: filogic
-  PROFILE: hiveton_h5000m
+  DEVICE_INPUT: ${{ inputs.device }}
   COOLING_MAPS: /thermal-zones/cpu-thermal/cooling-maps
   IMAGE_NAME: ${{ inputs.image_name }}
   WIFI_COUNTRY_INPUT: ${{ inputs.wifi_country }}
@@ -295,6 +304,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+
+      - name: Resolve device
+        run: |
+          set -euo pipefail
+          PROFILE="${DEVICE_INPUT%% *}"
+          case "$PROFILE" in
+            hiveton_h5000m)     BOARD=hiveton,h5000m;     SHORT=h5000m ;;
+            glinet_gl-mt3600be) BOARD=glinet,gl-mt3600be; SHORT=beryl7 ;;
+            *) echo "unknown device: '$DEVICE_INPUT'"; exit 1 ;;
+          esac
+          grep -rqF "$BOARD" files/etc || { echo "$BOARD missing from files/etc scripts"; exit 1; }
+          { echo "PROFILE=$PROFILE"; echo "BOARD=$BOARD"; echo "DEVICE_SHORT=$SHORT"; } >> "$GITHUB_ENV"
+          echo "device: $DEVICE_INPUT -> profile $PROFILE, board $BOARD"
 
       - name: Install build dependencies
         run: |
@@ -398,8 +420,8 @@ jobs:
           echo "WIFI_COUNTRY=${WIFI_COUNTRY}" >> "$GITHUB_ENV"
           echo "WiFi country: ${WIFI_COUNTRY_INPUT}"
           sed -i "s/@COUNTRY@/${WIFI_COUNTRY}/g" \
-            "$GITHUB_WORKSPACE/files/etc/board.d/99-h5000m-wifi-defaults" \
-            "$GITHUB_WORKSPACE/files/etc/uci-defaults/90-h5000m-wifi-country"
+            "$GITHUB_WORKSPACE/files/etc/board.d/99-wifi-defaults" \
+            "$GITHUB_WORKSPACE/files/etc/uci-defaults/90-wifi-country"
           ! grep -rq '@COUNTRY@' "$GITHUB_WORKSPACE/files"
           make image PROFILE="$PROFILE" EXTRA_IMAGE_NAME="$IMAGE_NAME" FILES="$GITHUB_WORKSPACE/files" \
             PACKAGES="luci luci-app-h5000m-fancontrol kmod-mt7996e ethtool ${{ inputs.extra_packages }}"
@@ -439,16 +461,16 @@ jobs:
           grep -E '^ethtool ' "$MAN"
           tar -xf "$IMG" -C ../cmp/ours --wildcards '*/root' 2>/dev/null || true
           R1=$(find ../cmp/ours -name root -type f)
-          unsquashfs -ll "$R1" etc/hotplug.d/iface/99-h5000m-eee-off | grep -F '99-h5000m-eee-off' \
+          unsquashfs -ll "$R1" etc/hotplug.d/iface/99-rtl8221b-eee-off | grep -F '99-rtl8221b-eee-off' \
             || { echo "EEE hotplug script missing from image"; exit 1; }
           echo "--- WiFi country (${WIFI_COUNTRY}) in rootfs:"
           rm -rf ../cmp/rootfs
           unsquashfs -q -d ../cmp/rootfs "$R1" etc/board.d etc/uci-defaults >/dev/null
-          grep -H "ucidef_set_country \"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/board.d/99-h5000m-wifi-defaults \
+          grep -H "ucidef_set_country \"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/board.d/99-wifi-defaults \
             || { echo "WiFi country board.d script missing or wrong"; exit 1; }
-          grep -H 'ucidef_set_wireless all "OpenWrt" none' ../cmp/rootfs/etc/board.d/99-h5000m-wifi-defaults \
+          grep -H 'ucidef_set_wireless all "OpenWrt" none' ../cmp/rootfs/etc/board.d/99-wifi-defaults \
             || { echo "WiFi enabled-by-default setting missing"; exit 1; }
-          grep -H "COUNTRY=\"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/uci-defaults/90-h5000m-wifi-country \
+          grep -H "COUNTRY=\"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/uci-defaults/90-wifi-country \
             || { echo "WiFi country uci-defaults script missing or wrong"; exit 1; }
           mkdir -p ../release
           cp "$IMG" "$MAN" ../release/
@@ -457,12 +479,12 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: h5000m-${{ inputs.version }}-${{ inputs.image_name }}
+          name: ${{ env.DEVICE_SHORT }}-${{ inputs.version }}-${{ inputs.image_name }}
           path: release/*
 
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: build-logs-${{ inputs.version }}
+          name: build-logs-${{ env.DEVICE_SHORT }}-${{ inputs.version }}
           path: build-*.log
           if-no-files-found: ignore

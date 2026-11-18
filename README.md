@@ -1,7 +1,15 @@
-# OpenWrt 25.12.x для Hiveton / AirPi H5000M
+# OpenWrt 25.12.x для Hiveton H5000M и GL.iNet Beryl 7
 
-Сборка ванильной OpenWrt для **Hiveton H5000M** (MediaTek MT7987A + MT7992, Wi-Fi 7,
-2× 2.5GbE, M.2 под 5G-модем) с исправлениями, которых пока нет в официальном релизе 25.12.
+Сборка ванильной OpenWrt с исправлениями, которых пока нет в официальном релизе 25.12,
+для двух устройств на одной платформе:
+
+| Устройство | Профиль | SoC / WiFi | Порты | Память |
+| --- | --- | --- | --- | --- |
+| **Hiveton / AirPi H5000M** | `hiveton_h5000m` | MT7987A + MT7992 (BE5000) | `eth0` RTL8221B — LAN, `eth1` встроенный 2.5G — WAN; M.2 под 5G-модем | eMMC 8 ГБ, RAM 1–4 ГБ |
+| **GL.iNet Beryl 7 (GL-MT3600BE)** | `glinet_gl-mt3600be` | MT7987A + MT7990 (BE3600) | `eth0` RTL8221B — WAN, `eth1` встроенный 2.5G — LAN; USB 3.0 | SPI-NAND 512 МБ, RAM 512 МБ |
+
+У обоих одинаковые `mt7987.dtsi` (вентилятор, термозоны), драйвер WiFi `mt7996e`
+и RTL8221B на `eth0`, поэтому набор правок общий. Устройство выбирается при запуске workflow.
 
 Главный принцип: **ядро официальное, байт в байт.** Отличается только device tree внутри
 FIT-образа ядра и набор пакетов в rootfs. Поэтому vermagic совпадает с релизом, и любые
@@ -16,7 +24,8 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 - [Сборка](#сборка)
 - [Что проверяет CI](#что-проверяет-ci)
 - [Артефакты](#артефакты)
-- [Первая прошивка со стоковой HigoOS](#первая-прошивка-со-стоковой-higoos)
+- [Первая прошивка со стоковой HigoOS (H5000M)](#первая-прошивка-со-стоковой-higoos-h5000m)
+- [Первая прошивка со стоковой GL.iNet (Beryl 7)](#первая-прошивка-со-стоковой-glinet-beryl-7)
 - [Обновление](#обновление)
 - [Установка только apk на официальную прошивку](#установка-только-apk-на-официальную-прошивку)
 - [Проверка после прошивки](#проверка-после-прошивки)
@@ -34,12 +43,12 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 | 1 | **mt76: всегда заполнять TXWI и ставить `MT_CT_INFO_APPLY_TXD`** | Загрузка по WiFi через IPv4 NAT упирается в 30–40 Мбит/с, при этом upload, IPv6 и проводная сеть работают нормально ([openwrt/mt76#1043](https://github.com/openwrt/mt76/issues/1043)). | `patches/mt76/9990-…` |
 | 2 | **Device tree: удалены 3 режима вентилятора** `cpu-active-high`, `cpu-active-low`, `cpu-passive` | Первая ступень в `mt7987.dtsi` включается с **40 °C** на PWM 128/255 — вентилятор громко крутится практически всегда. | `scripts/fit-dtb-patch.py` + workflow |
 | 3 | **luci-app-h5000m-fancontrol** в образе | Управление вентилятором по кривой (silent / balanced / performance / custom) с гистерезисом и задержкой сброса оборотов. | собирается в SDK |
-| 4 | **EEE off на LAN-порту `eth0` (RTL8221B)** | Патч `720-04-net-phy-realtek-setup-aldps` в 25.12 пишет `PHYCR1` в `MDIO_MMD_VEND1` вместо `VEND2`; на линках 1G/100M LAN сильно тормозит. В main исправлено коммитом [5652b98952](https://github.com/openwrt/openwrt/commit/5652b98952c4da76060bbe051b521da3dba7164f), в 25.12 не перенесено. | `files/etc/hotplug.d/iface/99-h5000m-eee-off` + `ethtool` |
-| 5 | **WiFi-регион по умолчанию** (параметр `wifi_country`, по умолчанию `RU`) | Для H5000M регион в `board.json` не задан, радио получают `00`. hostapd отказывается работать на большинстве каналов 5 ГГц («Region unspecified»), а так как 2.4 и 5 ГГц висят на одном `phy0`, падают **обе** сети. | `files/etc/board.d/99-h5000m-wifi-defaults`, `files/etc/uci-defaults/90-h5000m-wifi-country` |
-| 6 | **WiFi включён сразу после установки**: SSID `OpenWrt` на 2.4 и 5 ГГц, **без пароля** | В ванильной OpenWrt WiFi после установки выключен — без кабеля к роутеру не подключиться. | `files/etc/board.d/99-h5000m-wifi-defaults` |
+| 4 | **EEE off на порту `eth0` (RTL8221B)** — на H5000M это LAN, на Beryl 7 — WAN | Патч `720-04-net-phy-realtek-setup-aldps` в 25.12 пишет `PHYCR1` в `MDIO_MMD_VEND1` вместо `VEND2`; на линках 1G/100M порт сильно тормозит. В main исправлено коммитом [5652b98952](https://github.com/openwrt/openwrt/commit/5652b98952c4da76060bbe051b521da3dba7164f), в 25.12 не перенесено. | `files/etc/hotplug.d/iface/99-rtl8221b-eee-off` + `ethtool` |
+| 5 | **WiFi-регион по умолчанию** (параметр `wifi_country`, по умолчанию `RU`) | Для обоих устройств регион в `board.json` не задан, радио получают `00`. hostapd отказывается работать на большинстве каналов 5 ГГц («Region unspecified»), а так как 2.4 и 5 ГГц висят на одном `phy0`, падают **обе** сети. | `files/etc/board.d/99-wifi-defaults`, `files/etc/uci-defaults/90-wifi-country` |
+| 6 | **WiFi включён сразу после установки**: SSID `OpenWrt` на 2.4 и 5 ГГц, **без пароля** | В ванильной OpenWrt WiFi после установки выключен — без кабеля к роутеру не подключиться. | `files/etc/board.d/99-wifi-defaults` |
 
 Дополнительно в образ ставятся `luci` и `ethtool`. Всё остальное — как в официальном
-профиле `hiveton_h5000m`.
+профиле выбранного устройства.
 
 ---
 
@@ -47,7 +56,7 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 
 ### Ядро и device tree
 
-ImageBuilder не пересобирает FIT-образ ядра, а берёт готовый `hiveton_h5000m-kernel.bin`.
+ImageBuilder не пересобирает FIT-образ ядра, а берёт готовый `<профиль>-kernel.bin`.
 Скрипт `scripts/fit-dtb-patch.py` (на `libfdt`) правит именно его:
 
 1. проверяет, что FIT не подписан и все хэши исходного образа верны;
@@ -93,14 +102,15 @@ txp->fw.flags |= cpu_to_le16(MT_CT_INFO_APPLY_TXD);
 ```
 
 Патч совпадает с вариантом из mt76#1043 (адаптирован под сигнатуру с `link_id` в 25.12.6)
-и с тем, что используют другие сборки для H5000M.
+и с тем, что используют другие сборки для H5000M. MT7990 (Beryl 7) обслуживается тем же
+`mt7996e` и тем же путём TX, поэтому патч действует и на нём.
 
-### EEE на LAN
+### EEE на RTL8221B
 
 Драйвер Realtek PHY в filogic встроен в ядро (`CONFIG_REALTEK_PHY=y`), поэтому исправить
 его без пересборки ядра нельзя. Вместо этого hotplug-скрипт на `ifup` выключает EEE на
-`eth0` через `ethtool`, только если плата `hiveton,h5000m` и EEE сейчас включён. Факт
-отключения пишется в лог (`logread | grep h5000m-eee`).
+`eth0` через `ethtool`, только если плата `hiveton,h5000m` или `glinet,gl-mt3600be` и EEE
+сейчас включён. Факт отключения пишется в лог (`logread | grep rtl8221b-eee`).
 
 ### WiFi-регион
 
@@ -129,19 +139,20 @@ txp->fw.flags |= cpu_to_le16(MT_CT_INFO_APPLY_TXD);
 
 ## Сборка
 
-GitHub Actions → **H5000M firmware (official kernel + tweaks)** → **Run workflow**.
+GitHub Actions → **MT7987 firmware (H5000M / Beryl 7, official kernel + tweaks)** → **Run workflow**.
 
 | Параметр | По умолчанию | Описание |
 | --- | --- | --- |
-| `version` | `25.12.6` | Релиз OpenWrt. Должен содержать профиль `hiveton_h5000m` (есть начиная с 25.12.6). |
-| `fancontrol_ref` | `v2.1.0` | Тег или ветка [luci-app-h5000m-fancontrol](https://github.com/FAN789/luci-app-h5000m-fancontrol). |
+| `device` | `hiveton_h5000m - Hiveton/AirPi H5000M` | Устройство: H5000M или `glinet_gl-mt3600be - GL.iNet Beryl 7 (GL-MT3600BE)`. |
+| `version` | `25.12.6` | Релиз OpenWrt. Должен содержать профиль выбранного устройства (оба есть в 25.12.6). |
+| `fancontrol_ref` | `v2.1.0` | Тег или ветка [luci-app-h5000m-fancontrol](https://github.com/FAN789/luci-app-h5000m-fancontrol). Приложение не привязано к плате (ищет `pwmfan` и термозону CPU), на Beryl 7 работает так же. |
 | `image_name` | `custom` | Метка в имени файла прошивки: `openwrt-<version>-<image_name>-…`. Буквы, цифры, точка, дефис. |
 | `wifi_country` | `RU - Russian Federation` | WiFi-регион по умолчанию. Выпадающий список всех стран — тот же, что в LuCI (из `iwinfo`). В образ записывается только двухбуквенный код. |
 | `extra_packages` | — | Дополнительные пакеты в образ через пробел, например `luci-i18n-base-ru kmod-usb-net-qmi-wwan`. |
 
 Этапы:
 
-1. Скачиваются официальные **SDK**, **ImageBuilder** и **sysupgrade** для `hiveton_h5000m`,
+1. Скачиваются официальные **SDK**, **ImageBuilder** и **sysupgrade** выбранного профиля,
    sha256 каждого сверяется с `sha256sums` релиза.
 2. В SDK обновляются фиды, к mt76 добавляется патч, клонируется fancontrol, собираются
    mt76 и fancontrol.
@@ -150,7 +161,7 @@ GitHub Actions → **H5000M firmware (official kernel + tweaks)** → **Run work
 5. Проверка образа (см. ниже) и выгрузка артефактов.
 
 Сборка занимает около 1–1,5 часа. Логи сборки пакетов сохраняются отдельным артефактом
-`build-logs-<version>` даже при ошибке.
+`build-logs-<устройство>-<version>` даже при ошибке.
 
 ---
 
@@ -186,12 +197,13 @@ OK: kernel identical to official 25.12.6 (same vermagic)
 
 ## Артефакты
 
-Артефакт `h5000m-<version>-<image_name>` на странице запуска (блок **Artifacts**):
+Артефакт `h5000m-<version>-<image_name>` или `beryl7-<version>-<image_name>` на странице
+запуска (блок **Artifacts**):
 
 | Файл | Назначение |
 | --- | --- |
-| `openwrt-<ver>-<name>-mediatek-filogic-hiveton_h5000m-squashfs-sysupgrade.bin` | Прошивка, для U-Boot и sysupgrade |
-| `openwrt-<ver>-<name>-mediatek-filogic-hiveton_h5000m.manifest` | Список пакетов в образе |
+| `openwrt-<ver>-<name>-mediatek-filogic-<профиль>-squashfs-sysupgrade.bin` | Прошивка, для U-Boot и sysupgrade |
+| `openwrt-<ver>-<name>-mediatek-filogic-<профиль>.manifest` | Список пакетов в образе |
 | `kmod-mt76-core-…-r103.apk`, `kmod-mt76-connac-…-r103.apk`, `kmod-mt7996e-…-r103.apk` | Фикс WiFi отдельно |
 | `luci-app-h5000m-fancontrol-…apk` | Управление вентилятором отдельно |
 | `sha256sums.txt` | Контрольные суммы (`sha256sum -c sha256sums.txt`) |
@@ -201,7 +213,7 @@ GitHub отдаёт артефакт zip-архивом, прошивать ну
 
 ---
 
-## Первая прошивка со стоковой HigoOS
+## Первая прошивка со стоковой HigoOS (H5000M)
 
 > ⚠️ **Никогда не прошивайте BL2 / FIP / GPT** и не трогайте раздел `factory`.
 > BL2 у модифицированных плат (2/4 ГБ RAM) настроен продавцом под установленную память.
@@ -271,6 +283,41 @@ hexdump -C $F | head -5
 
 ---
 
+## Первая прошивка со стоковой GL.iNet (Beryl 7)
+
+> ⚠️ Раздел **`Factory`** на Beryl 7 содержит **заводскую калибровку WiFi** (EEPROM MT7990)
+> и MAC-адреса — его **не стирать и не перезаписывать**. BL2 / FIP тоже не трогать.
+
+### 1. Бэкап (на стоке, по SSH, обычно `192.168.8.1`, пароль — от веб-панели)
+
+```sh
+cat /proc/mtd                       # сохраните вывод
+mkdir -p /tmp/bk && cd /tmp/bk
+for m in $(sed -n 's/^\(mtd[0-9]*\):.*"\(.*\)"/\1:\2/p' /proc/mtd); do
+  n=${m%%:*}; l=${m#*:}
+  [ "$l" = ubi ] && continue        # ubi (~470 МБ) не влезет в RAM, не нужен
+  dd if=/dev/$n of="$n-$l.bin" 2>/dev/null && echo "saved $n $l"
+done
+sha256sum * > SHA256SUMS
+```
+
+Забрать на ПК: `scp -O -r root@192.168.8.1:/tmp/bk ./beryl7-backup`. Главное в бэкапе —
+`Factory`: без него калибровку WiFi не восстановить.
+
+### 2. U-Boot failsafe
+
+1. Выключить питание, подключить ПК к любому порту.
+2. Зажать **Reset**, включить питание, держать ~5 секунд (LED мигает и затем горит).
+3. На ПК статический адрес **192.168.1.10/24**, шлюз 192.168.1.1, открыть **http://192.168.1.1**.
+4. Загрузить `…-glinet_gl-mt3600be-squashfs-sysupgrade.bin`, подтвердить, ждать 2–3 минуты.
+
+Альтернатива — со стока через SSH: `sysupgrade -n -v /tmp/openwrt-…-sysupgrade.bin`. Если
+стоковая прошивка не принимает образ (проверка имени платы/метаданных) — не форсировать
+`-F`, а прошить через U-Boot. Вернуться на сток можно через тот же U-Boot (прошивка GL.iNet
+для MT3600BE с сайта GL).
+
+---
+
 ## Обновление
 
 С уже установленной сборки — обычный sysupgrade из LuCI или
@@ -311,13 +358,13 @@ reboot
 
 ```sh
 cat /etc/openwrt_release | grep DESCRIPTION
-free -m                                        # объём RAM (2/4 ГБ на модифицированных платах)
+free -m                                        # объём RAM
 apk info -v | grep -E 'mt7996e|mt76-core'      # -r103 = пропатченный mt76
 apk update && apk add kmod-tcp-bbr             # официальные kmod ставятся → vermagic родной
 /etc/init.d/h5000m-fancontrol status           # running
 cat /sys/class/thermal/thermal_zone0/temp      # температура CPU, м°C
 ethtool --show-eee eth0                        # EEE disabled
-logread | grep h5000m-eee
+logread | grep rtl8221b-eee
 uci show wireless | grep country               # нужный регион на всех радио
 iw reg get
 dmesg | grep -iE 'mt7996|eeprom' | head
@@ -338,15 +385,22 @@ download был затронут багом; IPv6 может «маскиров�
 
 ## Нюансы и известные особенности
 
-- **`eeprom load fail, use default bin`** в `dmesg` — на этой плате это нормально: раздел
-  `factory` пустой, драйвер берёт штатный EEPROM OpenWrt.
-- **Оба WiFi-диапазона на одном `phy0`** (MT7992, режим multi-radio). Один hostapd
+Общие:
+
+- **Оба WiFi-диапазона на одном `phy0`** (режим multi-radio). Один hostapd
   обслуживает обе точки: если конфиг одного диапазона невалиден (неразрешённый канал,
   ширина, DFS без региона), падают **обе** сети. Смотрите `logread | grep hostapd`.
 - **DFS-каналы** (52–144) требуют проверки на радары (CAC) до 10 минут перед стартом.
-- **5 ГГц ограничен 5170–5835 МГц** в DTS (`ieee80211-freq-limit`); 6 ГГц у H5000M нет.
+- **5 ГГц ограничен 5170–5835 МГц** в DTS (`ieee80211-freq-limit`); 6 ГГц нет.
 - **Вентилятор при загрузке** крутится на полных оборотах, пока не стартует fancontrol
   (несколько десятков секунд), — ядро больше им не управляет.
+- В LuCI приложение вентилятора называется «H5000M fan control» (System → …) и на Beryl 7 —
+  это просто название пакета.
+
+H5000M:
+
+- **`eeprom load fail, use default bin`** в `dmesg` — на этой плате это нормально: раздел
+  `factory` пустой, драйвер берёт штатный EEPROM OpenWrt.
 - **Объём RAM** определяет BL2, а не прошивка: в DTS нет узла `/memory`, размер передаёт
   загрузчик. Сборка одинакова для 1/2/4 ГБ.
 - **Порты:** `eth0` (RTL8221B, дальний от питания) — LAN, `eth1` (встроенный 2.5G PHY) — WAN.
@@ -356,18 +410,29 @@ download был затронут багом; IPv6 может «маскиров�
 - **5G-модем** в образ не добавлен: пакеты под конкретный модуль ставятся через `apk`
   или `extra_packages` при сборке.
 
+Beryl 7:
+
+- **Порты:** `eth0` (RTL8221B) — **WAN**, `eth1` (встроенный 2.5G PHY) — LAN. EEE
+  отключается на WAN.
+- **EEPROM WiFi и MAC** берутся из раздела `Factory` (заводская калибровка), в `dmesg`
+  ошибки загрузки EEPROM быть не должно.
+- **Переключатель Mode** — это `BTN_0` (EV_SW); по умолчанию ни к чему не привязан.
+- **USB 3.0** — питание порта управляется GPIO и включено по умолчанию; для модема/накопителя
+  нужные `kmod-usb-*` добавить через `extra_packages` или `apk`.
+- **RAM 512 МБ** — для тяжёлых пакетов (sing-box, AdGuard Home и т.п.) хватает, но без запаса.
+
 ---
 
 ## Структура репозитория
 
 ```
-.github/workflows/h5000m-firmware.yml           сборка, проверки, артефакты
+.github/workflows/h5000m-firmware.yml           сборка (выбор устройства), проверки, артефакты
 patches/mt76/9990-…-always-fill-txwi-…patch     патч mt76
 scripts/fit-dtb-patch.py                        правка DTB внутри FIT (libfdt)
 files/                                          файлы, добавляемые в rootfs (FILES= ImageBuilder)
-  etc/hotplug.d/iface/99-h5000m-eee-off         EEE off на eth0
-  etc/board.d/99-h5000m-wifi-defaults           регион + WiFi включён, SSID OpenWrt (новый конфиг)
-  etc/uci-defaults/90-h5000m-wifi-country       регион для радио без страны (после обновления)
+  etc/hotplug.d/iface/99-rtl8221b-eee-off       EEE off на eth0 (RTL8221B)
+  etc/board.d/99-wifi-defaults                  регион + WiFi включён, SSID OpenWrt (новый конфиг)
+  etc/uci-defaults/90-wifi-country              регион для радио без страны (после обновления)
 ```
 
 `fit-dtb-patch.py` можно использовать отдельно:
@@ -397,6 +462,7 @@ python3 scripts/fit-dtb-patch.py patch kernel.bin out.bin --delete /path/node [-
 ## Благодарности
 
 - [fildunsky](https://github.com/openwrt/openwrt/pull/21398) — поддержка H5000M в OpenWrt
+- [Tianling Shen](https://github.com/openwrt/openwrt/pull/22476) — поддержка GL-MT3600BE в OpenWrt
 - участники [openwrt/mt76#1043](https://github.com/openwrt/mt76/issues/1043) — патч TXWI
 - [FAN789](https://github.com/FAN789/luci-app-h5000m-fancontrol) — luci-app-h5000m-fancontrol и DTS-патч
 - a43 (4PDA) — обход EEE для LAN на RTL8221B
