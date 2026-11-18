@@ -305,6 +305,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Free disk space
+        run: |
+          df -h / /mnt 2>/dev/null || true
+          # preinstalled SDKs/toolchains we never use (~20+ GB)
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell \
+            /usr/share/swift /usr/local/julia* /opt/microsoft /opt/google /usr/lib/jvm || true
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          sudo swapoff -a && sudo rm -f /mnt/swapfile /swapfile || true
+          df -h / /mnt 2>/dev/null || true
+
       - name: Resolve device
         run: |
           set -euo pipefail
@@ -409,6 +420,9 @@ jobs:
           for k in ../sdk/public-key.pem ../sdk/key-build.pub; do
             [ -f "$k" ] && cp "$k" "keys/sdk-local-$(basename "$k")" || true
           done
+          # SDK no longer needed (apks and keys copied) - free disk for make image
+          rm -rf ../sdk
+          df -h . || true
 
       - name: Build image
         working-directory: ib
