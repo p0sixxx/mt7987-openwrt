@@ -426,7 +426,7 @@ Beryl 7:
 ## Структура репозитория
 
 ```
-.github/workflows/h5000m-firmware.yml           сборка (выбор устройства), проверки, артефакты
+.github/workflows/firmware.yml                  сборка (выбор устройства), проверки, артефакты
 patches/mt76/9990-…-always-fill-txwi-…patch     патч mt76
 scripts/fit-dtb-patch.py                        правка DTB внутри FIT (libfdt)
 files/                                          файлы, добавляемые в rootfs (FILES= ImageBuilder)
