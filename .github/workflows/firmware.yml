@@ -493,7 +493,13 @@ jobs:
           grep -q 'iface.csa_in_progress()' ../cmp/hostapd.uc
           echo "--- WiFi country (${WIFI_COUNTRY}) in rootfs:"
           rm -rf ../cmp/rootfs
-          unsquashfs -q -d ../cmp/rootfs "$R1" etc/board.d etc/uci-defaults >/dev/null
+          unsquashfs -q -d ../cmp/rootfs "$R1" etc/board.d etc/uci-defaults etc/hotplug.d/iface >/dev/null
+          for script in etc/board.d/99-wifi-defaults etc/uci-defaults/90-wifi-country etc/hotplug.d/iface/99-rtl8221b-eee-off; do
+            file="../cmp/rootfs/$script"
+            test -s "$file"
+            if LC_ALL=C grep -q $'\r' "$file"; then echo "CRLF in $script"; exit 1; fi
+            sh -n "$file"
+          done
           grep -H "ucidef_set_country \"${WIFI_COUNTRY}\"" ../cmp/rootfs/etc/board.d/99-wifi-defaults \
             || { echo "WiFi country board.d script missing or wrong"; exit 1; }
           grep -H 'ucidef_set_wireless all "OpenWrt" none' ../cmp/rootfs/etc/board.d/99-wifi-defaults \
