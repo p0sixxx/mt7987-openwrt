@@ -19,14 +19,14 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 
 ## Готовые прошивки
 
-В [релизе 25.12.7 p0six.2](https://github.com/p0sixxx/mt7987-openwrt/releases/tag/v25.12.7-p0six.2) исправлены скрипты первого запуска Wi-Fi.
+В [релизе 25.12.7-p0six](https://github.com/p0sixxx/mt7987-openwrt/releases/tag/25.12.7-p0six) исправлены скрипты первого запуска Wi-Fi.
 
 | Устройство | Образ для обновления OpenWrt |
 | --- | --- |
-| Hiveton / AirPi H5000M | [Скачать sysupgrade.bin](https://github.com/p0sixxx/mt7987-openwrt/releases/download/v25.12.7-p0six.2/openwrt-25.12.7-p0six-mediatek-filogic-hiveton_h5000m-squashfs-sysupgrade.bin) |
-| GL.iNet Beryl 7 (GL-MT3600BE) | [Скачать sysupgrade.bin](https://github.com/p0sixxx/mt7987-openwrt/releases/download/v25.12.7-p0six.2/openwrt-25.12.7-p0six-mediatek-filogic-glinet_gl-mt3600be-squashfs-sysupgrade.bin) |
+| Hiveton / AirPi H5000M | [Скачать sysupgrade.bin](https://github.com/p0sixxx/mt7987-openwrt/releases/download/25.12.7-p0six/openwrt-25.12.7-p0six-mediatek-filogic-hiveton_h5000m-squashfs-sysupgrade.bin) |
+| GL.iNet Beryl 7 (GL-MT3600BE) | [Скачать sysupgrade.bin](https://github.com/p0sixxx/mt7987-openwrt/releases/download/25.12.7-p0six/openwrt-25.12.7-p0six-mediatek-filogic-glinet_gl-mt3600be-squashfs-sysupgrade.bin) |
 
-Перед прошивкой сверьте SHA-256 файла с [контрольными суммами релиза](https://github.com/p0sixxx/mt7987-openwrt/releases/download/v25.12.7-p0six.2/SHA256SUMS). Для перехода со штатной прошивки используйте инструкцию ниже для своей модели.
+Перед прошивкой сверьте SHA-256 файла с [контрольными суммами релиза](https://github.com/p0sixxx/mt7987-openwrt/releases/download/25.12.7-p0six/SHA256SUMS). Для перехода со штатной прошивки используйте инструкцию ниже для своей модели.
 
 При чистой установке обе точки доступа получают открытый SSID `OpenWrt` и регион `RU`. При обновлении с сохранением настроек сохраняется и прежнее состояние радио. Если обе сети выключены, откройте **Network → Wireless**, нажмите **Enable** для каждой сети, затем **Save & Apply**.
 
