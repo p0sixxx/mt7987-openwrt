@@ -32,7 +32,7 @@ on:
         required: true
       image_name:
         description: Tag in the image file name (letters, digits, dot, dash)
-        default: custom
+        default: p0six
         required: true
       wifi_country:
         description: Default WiFi country (same list as in LuCI)

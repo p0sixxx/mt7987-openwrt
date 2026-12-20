@@ -149,7 +149,7 @@ GitHub Actions → **MT7987 firmware (H5000M / Beryl 7, official kernel + tweaks
 | `device` | `hiveton_h5000m - Hiveton/AirPi H5000M` | Устройство: H5000M или `glinet_gl-mt3600be - GL.iNet Beryl 7 (GL-MT3600BE)`. |
 | `version` | `25.12.7` | Релиз OpenWrt. Должен содержать профиль выбранного устройства (оба есть в 25.12.7). |
 | `fancontrol_ref` | `v2.1.0` | Тег или ветка [luci-app-h5000m-fancontrol](https://github.com/FAN789/luci-app-h5000m-fancontrol). Приложение не привязано к плате (ищет `pwmfan` и термозону CPU), на Beryl 7 работает так же. |
-| `image_name` | `custom` | Метка в имени файла прошивки: `openwrt-<version>-<image_name>-…`. Буквы, цифры, точка, дефис. |
+| `image_name` | `p0six` | Метка в имени файла прошивки: `openwrt-<version>-<image_name>-…`. Буквы, цифры, точка, дефис. |
 | `wifi_country` | `RU - Russian Federation` | WiFi-регион по умолчанию. Выпадающий список всех стран — тот же, что в LuCI (из `iwinfo`). В образ записывается только двухбуквенный код. |
 | `extra_packages` | — | Дополнительные пакеты в образ через пробел, например `luci-i18n-base-ru kmod-usb-net-qmi-wwan`. |
 
