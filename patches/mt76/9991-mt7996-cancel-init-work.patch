@@ -1,0 +1,12 @@
+Backport of openwrt/mt76 2e0293605f69.
+
+--- a/mt7996/init.c
++++ b/mt7996/init.c
+@@ -1799,6 +1799,7 @@
+ void mt7996_unregister_device(struct mt7996_dev *dev)
+ {
+ 	cancel_work_sync(&dev->dump_work);
++	cancel_work_sync(&dev->init_work);
+ 	cancel_work_sync(&dev->wed_rro.work);
+ 	mt7996_unregister_phy(mt7996_phy3(dev));
+ 	mt7996_unregister_phy(mt7996_phy2(dev));

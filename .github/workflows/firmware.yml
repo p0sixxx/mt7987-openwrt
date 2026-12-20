@@ -24,7 +24,7 @@ on:
           - "glinet_gl-mt3600be - GL.iNet Beryl 7 (GL-MT3600BE)"
       version:
         description: OpenWrt release
-        default: 25.12.6
+        default: 25.12.7
         required: true
       fancontrol_ref:
         description: luci-app-h5000m-fancontrol git tag/branch
@@ -369,9 +369,14 @@ jobs:
           PKG=$(dirname "$(readlink -f package/feeds/base/mt76/Makefile)")
           echo "mt76 package dir: $PKG"
           cp ../patches/mt76/*.patch "$PKG/patches/"
+          HOSTAPD=$(dirname "$(readlink -f package/feeds/base/hostapd/Makefile)")
+          patch --fuzz=0 -d "$HOSTAPD" -p1 < ../patches/hostapd/0001-wait-for-sibling-radio.patch
+          HREL=$(sed -n 's/^PKG_RELEASE:=//p' "$HOSTAPD/Makefile")
+          sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=$((HREL + 100))/" "$HOSTAPD/Makefile"
+          echo "HOSTAPD_RELEASE=r$((HREL + 100))" >> "$GITHUB_ENV"
           # bump release so the patched mt76 wins over the official one
           REL=$(sed -n 's/^PKG_RELEASE:=//p' "$PKG/Makefile")
-          NEWREL=$((REL + 100))
+          NEWREL=$((REL + 101))
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${NEWREL}/" "$PKG/Makefile"
           echo "MT76_RELEASE=r${NEWREL}" >> "$GITHUB_ENV"
           git clone --depth 1 --branch "${{ inputs.fancontrol_ref }}" \
@@ -379,6 +384,7 @@ jobs:
           make defconfig
           sed -i '/CONFIG_AUTOREMOVE/d' .config
           {
+            echo 'CONFIG_PACKAGE_wpad-basic-mbedtls=m'
             echo 'CONFIG_PACKAGE_kmod-mt7996e=m'
             echo 'CONFIG_PACKAGE_luci-app-h5000m-fancontrol=m'
             echo '# CONFIG_AUTOREMOVE is not set'
@@ -390,16 +396,18 @@ jobs:
         working-directory: sdk
         run: |
           set -o pipefail
-          for p in mt76 luci-app-h5000m-fancontrol; do
+          for p in mt76 hostapd luci-app-h5000m-fancontrol; do
             echo "== building $p"
             make package/$p/compile -j"$(nproc)" V=s > ../build-$p.log 2>&1 || { tail -n 200 ../build-$p.log; exit 1; }
           done
           grep -nE 'Applying .*9990-' ../build-mt76.log || { echo 'mt76 patch 9990 was NOT applied'; exit 1; }
+          for n in 9991 9992; do grep -E "Applying .*${n}-" ../build-mt76.log; done
           mkdir -p ../localpkgs
           find bin -type f \( -name 'kmod-mt76-core-*.apk' -o -name 'kmod-mt76-connac-*.apk' \
+            -o -name 'wpad-basic-mbedtls-*.apk' -o -name 'hostapd-common-*.apk' \
             -o -name 'kmod-mt7996e-*.apk' -o -name 'luci-app-h5000m-fancontrol-*.apk' \) -exec cp {} ../localpkgs/ \;
           ls -l ../localpkgs
-          test "$(ls ../localpkgs | wc -l)" -eq 4
+          test "$(ls ../localpkgs | wc -l)" -eq 6
 
       - name: Patch device tree inside the ImageBuilder kernel FIT
         working-directory: ib
@@ -452,6 +460,9 @@ jobs:
           echo "--- mt76 / fancontrol in manifest:"
           grep -E '^(kmod-mt76-core|kmod-mt76-connac|kmod-mt7996e|luci-app-h5000m-fancontrol) ' "$MAN"
           grep -E '^kmod-mt7996e .*-'"${MT76_RELEASE}"'$' "$MAN" || { echo "patched mt76 (${MT76_RELEASE}) is NOT in the image"; exit 1; }
+          for pkg in wpad-basic-mbedtls hostapd-common; do
+            grep -E "^$pkg .*-${HOSTAPD_RELEASE}$" "$MAN"
+          done
           grep -q '^luci-app-h5000m-fancontrol ' "$MAN"
           mkdir -p ../cmp/ours ../cmp/off
           tar -xf "$IMG" -C ../cmp/ours --wildcards '*/kernel' 2>/dev/null || true
@@ -477,6 +488,9 @@ jobs:
           R1=$(find ../cmp/ours -name root -type f)
           unsquashfs -ll "$R1" etc/hotplug.d/iface/99-rtl8221b-eee-off | grep -F '99-rtl8221b-eee-off' \
             || { echo "EEE hotplug script missing from image"; exit 1; }
+          unsquashfs -cat "$R1" usr/share/hostap/hostapd.uc > ../cmp/hostapd.uc
+          grep -q 'iface_pending_phy_wait(pending)' ../cmp/hostapd.uc
+          grep -q 'iface.csa_in_progress()' ../cmp/hostapd.uc
           echo "--- WiFi country (${WIFI_COUNTRY}) in rootfs:"
           rm -rf ../cmp/rootfs
           unsquashfs -q -d ../cmp/rootfs "$R1" etc/board.d etc/uci-defaults >/dev/null

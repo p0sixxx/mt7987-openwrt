@@ -1,0 +1,236 @@
+Adapt openwrt/openwrt 9f0bbefb to the stable reload state machine.
+
+--- a/files/hostapd.uc
++++ b/files/hostapd.uc
+@@ -1,3 +1,4 @@
++import * as uloop from "uloop";
+ let libubus = require("ubus");
+ import { open, readfile, access } from "fs";
+ import { wdev_remove, is_equal, vlist_new, phy_is_fullmac, phy_open, wdev_set_radio_mask, wdev_set_up } from "common";
+@@ -100,34 +101,64 @@
+ 	return str;
+ }
+ 
++// The width argument of hostapd.freq_info() for an oper_chwidth value and for
++// an operating class. freq_info() has no width for 80+80 MHz.
++const CHWIDTH_FREQ_INFO_WIDTH = { "0": 0, "1": 1, "2": 2, "9": 3 };
++const OP_CLASS_FREQ_INFO_WIDTH = { "128": 1, "129": 2, "133": 1, "134": 2, "137": 3 };
++const OP_CLASS_80P80 = [ "130", "135" ];
++
++const radio_op_class_re = /^op_class=([0-9]+)$/;
++const radio_oper_chwidth_re = /^(vht|he|eht)_oper_chwidth=([0-9]+)$/;
++
++// hostapd takes the width from op_class where the config has one and ignores
++// the oper_chwidth fields then (op_class_to_ch_width()).
++function radio_freq_info_width(radio)
++{
++	for (let line in radio.data) {
++		let m = match(line, radio_op_class_re);
++		if (!m)
++			continue;
++		if (index(OP_CLASS_80P80, m[1]) >= 0)
++			return null;
++		return OP_CLASS_FREQ_INFO_WIDTH[m[1]] ?? 0;
++	}
++
++	let width = 0;
++	for (let line in radio.data) {
++		let m = match(line, radio_oper_chwidth_re);
++		if (!m)
++			continue;
++
++		let val = CHWIDTH_FREQ_INFO_WIDTH[m[2]];
++		if (val == null)
++			return null;
++		if (val > width)
++			width = val;
++	}
++
++	return width;
++}
++
+ function iface_freq_info(iface, config, params)
+ {
+ 	let freq = params.frequency;
+ 	if (!freq)
+ 		return null;
+ 
++	let width = freq < 4000 ? 0 : radio_freq_info_width(config.radio);
++	if (width == null)
++		return null;
++
+ 	let sec_offset = params.sec_chan_offset;
+ 	if (sec_offset != -1 && sec_offset != 1)
+ 		sec_offset = 0;
+ 
+-	let width = 0;
+ 	for (let line in config.radio.data) {
+ 		if (!sec_offset && match(line, /^ht_capab=.*HT40/)) {
+ 			sec_offset = null; // auto-detect
+-			continue;
+-		}
+-
+-		let val = match(line, /^(vht_oper_chwidth|he_oper_chwidth)=(\d+)/);
+-		if (!val)
+-			continue;
+-
+-		val = int(val[2]);
+-		if (val > width)
+-			width = val;
+-	}
+-
+-	if (freq < 4000)
+-		width = 0;
++			break;
++		}
++	}
+ 
+ 	return hostapd.freq_info(freq, sec_offset, width);
+ }
+@@ -181,6 +212,46 @@
+ 		radio: phydev.radio ?? -1,
+ 		macaddr: macaddr_list
+ 	});
++}
++
++const PHY_WAIT_MS = 100;
++const PHY_WAIT_MAX = 300;
++
++function phy_busy(phy, self)
++{
++	for (let name, config in hostapd.data.config) {
++		let iface = hostapd.interfaces[name];
++		if (name == self || config.phy != phy || !iface)
++			continue;
++
++		if (iface.csa_in_progress())
++			return "channel switch";
++
++		let state = iface.state();
++		if (state == "ACS" || state == "HT_SCAN")
++			return "scan";
++	}
++
++	return null;
++}
++
++// The radios of a multi-radio wiphy share its limits: mac80211 brings up no
++// interface during a channel switch (ieee80211_check_concurrent_iface()), and
++// cfg80211 runs one scan at a time. hostapd retries a refused 20/40 MHz
++// coexistence scan for 15 s only, which an ACS on another radio can exceed.
++function iface_pending_phy_wait(pending)
++{
++	let busy = phy_busy(pending.phydev.phy, pending.phy);
++	if (!busy)
++		return false;
++
++	if (++pending.phy_wait > PHY_WAIT_MAX) {
++		hostapd.printf(`The ${busy} on phy ${pending.phydev.phy} did not end, starting ${pending.phy} anyway`);
++		return false;
++	}
++
++	pending.wait(PHY_WAIT_MS);
++	return true;
+ }
+ 
+ function __iface_pending_next(pending, state, ret, data)
+@@ -209,6 +280,11 @@
+ 			}
+ 		}
+ 
++		return "phy_check";
++	case "phy_check":
++		if (iface_pending_phy_wait(pending))
++			return "phy_check";
++
+ 		pending.call("wpa_supplicant", "phy_status", {
+ 			phy: phydev.phy,
+ 			radio: phydev.radio ?? -1,
+@@ -229,6 +305,9 @@
+ 		});
+ 		return "wpas_stopped";
+ 	case "wpas_stopped":
++		if (iface_pending_phy_wait(pending))
++			return "wpas_stopped";
++
+ 		if (!iface_add(phy, config))
+ 			hostapd.printf(`hostapd.add_iface failed for phy ${phy} ifname=${bss.ifname}`);
+ 		pending.call("wpa_supplicant", "phy_set_state", {
+@@ -260,12 +339,16 @@
+ 			hostapd.printf(`Exception: ${e}\n${e.stacktrace[0].context}`);
+ 			return;
+ 		}
+-		pending = !this.defer;
++		pending = !this.defer && !this.timer;
+ 	}
+ }
+ 
+ function iface_pending_abort()
+ {
++	if (this.timer) {
++		this.timer.cancel();
++		delete this.timer;
++	}
+ 	this.next_state = "done";
+ 	this.next();
+ }
+@@ -275,12 +358,23 @@
+ 	let ubus = hostapd.data.ubus;
+ 	let pending = this;
+ 	this.defer = ubus.defer(obj, method, arg, (ret, data) => { delete pending.defer; pending.next(ret, data) });
++}
++
++function iface_pending_wait(ms)
++{
++	let pending = this;
++
++	this.timer = uloop.timer(ms, () => {
++		delete pending.timer;
++		pending.next();
++	});
+ }
+ 
+ const iface_pending_proto = {
+ 	next: iface_pending_next,
+ 	call: iface_pending_ubus_call,
+ 	abort: iface_pending_abort,
++	wait: iface_pending_wait,
+ };
+ 
+ function iface_pending_init(phydev, config)
+@@ -289,6 +383,7 @@
+ 
+ 	let pending = proto({
+ 		next_state: "init",
++		phy_wait: 0,
+ 		phydev: phydev,
+ 		phy: phy,
+ 		config: config,
+--- a/src/src/ap/ucode.c
++++ b/src/src/ap/ucode.c
+@@ -378,6 +378,17 @@
+ 	hostapd_ucode_update_interfaces();
+ 
+ 	return NULL;
++}
++
++static uc_value_t *
++uc_hostapd_iface_csa_in_progress(uc_vm_t *vm, size_t nargs)
++{
++	struct hostapd_iface *iface = uc_fn_thisval("hostapd.iface");
++
++	if (!iface)
++		return NULL;
++
++	return ucv_boolean_new(hostapd_csa_in_progress(iface));
+ }
+ 
+ static uc_value_t *
+@@ -964,6 +975,7 @@
+ 	};
+ 	static const uc_function_list_t iface_fns[] = {
+ 		{ "state", uc_hostapd_iface_state },
++		{ "csa_in_progress", uc_hostapd_iface_csa_in_progress },
+ 		{ "set_bss_order", uc_hostapd_iface_set_bss_order },
+ 		{ "add_bss", uc_hostapd_iface_add_bss },
+ 		{ "stop", uc_hostapd_iface_stop },

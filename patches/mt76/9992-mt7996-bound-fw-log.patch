@@ -1,0 +1,44 @@
+Adapt openwrt/mt76 d605c024dbb7 to the release TLV parser.
+
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -576,17 +576,27 @@
+ 	struct tlv *tlv = (struct tlv *)data;
+ 	int len;
+ 
++	if (skb->len < sizeof(*rxd))
++		return;
++
+ 	if (!(rxd->option & MCU_UNI_CMD_EVENT)) {
+ 		len = skb->len - sizeof(*rxd);
+ 		data = (char *)&rxd[1];
+ 		goto out;
+ 	}
+ 
++	if (skb->len < sizeof(*rxd) + 4 + sizeof(*tlv) + 4)
++		return;
++
++	len = le16_to_cpu(tlv->len);
++	if (len < (int)sizeof(*tlv) + 4 || len > skb->len - sizeof(*rxd) - 4)
++		return;
++
+ 	if (le16_to_cpu(tlv->tag) != UNI_EVENT_FW_LOG_FORMAT)
+ 		return;
+ 
+ 	data += sizeof(*tlv) + 4;
+-	len = le16_to_cpu(tlv->len) - sizeof(*tlv) - 4;
++	len -= sizeof(*tlv) + 4;
+ 
+ out:
+ 	switch (rxd->s2d_index) {
+--- a/mt7996/debugfs.c
++++ b/mt7996/debugfs.c
+@@ -960,7 +960,7 @@
+ 
+ bool mt7996_debugfs_rx_log(struct mt7996_dev *dev, const void *data, int len)
+ {
+-	if (get_unaligned_le32(data) != FW_BIN_LOG_MAGIC)
++	if (len < (int)sizeof(u32) || get_unaligned_le32(data) != FW_BIN_LOG_MAGIC)
+ 		return false;
+ 
+ 	if (dev->relay_fwlog)

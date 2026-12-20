@@ -46,6 +46,9 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 | 4 | **EEE off на порту `eth0` (RTL8221B)** — на H5000M это LAN, на Beryl 7 — WAN | Патч `720-04-net-phy-realtek-setup-aldps` в 25.12 пишет `PHYCR1` в `MDIO_MMD_VEND1` вместо `VEND2`; на линках 1G/100M порт сильно тормозит. В main исправлено коммитом [5652b98952](https://github.com/openwrt/openwrt/commit/5652b98952c4da76060bbe051b521da3dba7164f), в 25.12 не перенесено. | `files/etc/hotplug.d/iface/99-rtl8221b-eee-off` + `ethtool` |
 | 5 | **WiFi-регион по умолчанию** (параметр `wifi_country`, по умолчанию `RU`) | Для обоих устройств регион в `board.json` не задан, радио получают `00`. hostapd отказывается работать на большинстве каналов 5 ГГц («Region unspecified»), а так как 2.4 и 5 ГГц висят на одном `phy0`, падают **обе** сети. | `files/etc/board.d/99-wifi-defaults`, `files/etc/uci-defaults/90-wifi-country` |
 | 6 | **WiFi включён сразу после установки**: SSID `OpenWrt` на 2.4 и 5 ГГц, **без пароля** | В ванильной OpenWrt WiFi после установки выключен — без кабеля к роутеру не подключиться. | `files/etc/board.d/99-wifi-defaults` |
+| 7 | **mt7996 ожидает завершения init_work при выгрузке** | При снятии устройства отложенная инициализация могла продолжиться во время освобождения ресурсов. | [upstream 2e0293605f69](https://github.com/openwrt/mt76/commit/2e0293605f69), патч 9991 |
+| 8 | **mt7996 проверяет длину сообщений журнала firmware** | Драйвер проверяет границы заголовка RX, TLV и данных перед передачей строки в журнал или чтением сигнатуры. | [upstream d605c024dbb7](https://github.com/openwrt/mt76/commit/d605c024dbb7), патч 9992 |
+| 9 | **hostapd координирует запуск радио на одном wiphy** | При смене канала, ACS и HT scan запуск соседней точки доступа откладывается с проверкой каждые 100 мс, до 30 секунд. В 25.12.7 изменение радиоконфигурации уже вызывает полный перезапуск. | [upstream 9f0bbefb](https://github.com/openwrt/openwrt/commit/9f0bbefb), каталог `patches/hostapd` |
 
 Дополнительно в образ ставятся `luci` и `ethtool`. Всё остальное — как в официальном
 профиле выбранного устройства.
@@ -80,8 +83,8 @@ ImageBuilder не пересобирает FIT-образ ядра, а берё�
 
 ### mt76
 
-mt76 собирается в официальном SDK того же релиза: к штатным патчам OpenWrt добавляется
-`9990-…`, `PKG_RELEASE` увеличивается на 100 (было `r3` → стало `r103`), чтобы пропатченные
+mt76 собирается в официальном SDK того же релиза: к штатным патчам OpenWrt добавляются
+патчи 9990–9992, `PKG_RELEASE` увеличивается на 101 (в 25.12.7 с `r4` до `r105`), чтобы пропатченные
 пакеты считались новее официальных. В образ попадают `kmod-mt76-core`, `kmod-mt76-connac`,
 `kmod-mt7996e`.
 
@@ -144,7 +147,7 @@ GitHub Actions → **MT7987 firmware (H5000M / Beryl 7, official kernel + tweaks
 | Параметр | По умолчанию | Описание |
 | --- | --- | --- |
 | `device` | `hiveton_h5000m - Hiveton/AirPi H5000M` | Устройство: H5000M или `glinet_gl-mt3600be - GL.iNet Beryl 7 (GL-MT3600BE)`. |
-| `version` | `25.12.6` | Релиз OpenWrt. Должен содержать профиль выбранного устройства (оба есть в 25.12.6). |
+| `version` | `25.12.7` | Релиз OpenWrt. Должен содержать профиль выбранного устройства (оба есть в 25.12.7). |
 | `fancontrol_ref` | `v2.1.0` | Тег или ветка [luci-app-h5000m-fancontrol](https://github.com/FAN789/luci-app-h5000m-fancontrol). Приложение не привязано к плате (ищет `pwmfan` и термозону CPU), на Beryl 7 работает так же. |
 | `image_name` | `custom` | Метка в имени файла прошивки: `openwrt-<version>-<image_name>-…`. Буквы, цифры, точка, дефис. |
 | `wifi_country` | `RU - Russian Federation` | WiFi-регион по умолчанию. Выпадающий список всех стран — тот же, что в LuCI (из `iwinfo`). В образ записывается только двухбуквенный код. |
@@ -169,10 +172,10 @@ GitHub Actions → **MT7987 firmware (H5000M / Beryl 7, official kernel + tweaks
 
 Сборка падает, если не выполнено хотя бы одно условие:
 
-- патч `9990-…` реально применён к mt76 (`Applying …9990-` в логе);
-- собраны ровно 4 пакета: `kmod-mt76-core`, `kmod-mt76-connac`, `kmod-mt7996e`,
-  `luci-app-h5000m-fancontrol`;
-- в manifest образа `kmod-mt7996e` с пропатченным release (`-r103`), есть fancontrol и `ethtool`;
+- журнал компиляции mt76 подтверждает применение патчей 9990, 9991 и 9992;
+- собраны ровно 6 пакетов: `kmod-mt76-core`, `kmod-mt76-connac`, `kmod-mt7996e`,
+  `luci-app-h5000m-fancontrol`, `hostapd-common` и `wpad-basic-mbedtls`;
+- в manifest образа `kmod-mt7996e` с пропатченным release (`-r105`), обе сборки hostapd имеют ревизию r111, есть fancontrol и `ethtool`;
 - **sha256 ядра в нашем образе равен sha256 ядра в официальном sysupgrade;**
 - в DTB нашего образа нет `cpu-active-high/low`, `cpu-passive`, но есть `cpu-active-hot`;
 - в rootfs лежит EEE-скрипт;
@@ -204,7 +207,8 @@ OK: kernel identical to official 25.12.6 (same vermagic)
 | --- | --- |
 | `openwrt-<ver>-<name>-mediatek-filogic-<профиль>-squashfs-sysupgrade.bin` | Прошивка, для U-Boot и sysupgrade |
 | `openwrt-<ver>-<name>-mediatek-filogic-<профиль>.manifest` | Список пакетов в образе |
-| `kmod-mt76-core-…-r103.apk`, `kmod-mt76-connac-…-r103.apk`, `kmod-mt7996e-…-r103.apk` | Фикс WiFi отдельно |
+| `kmod-mt76-core-…-r105.apk`, `kmod-mt76-connac-…-r105.apk`, `kmod-mt7996e-…-r105.apk` | Фикс WiFi отдельно |
+| `hostapd-common-…apk`, `wpad-basic-mbedtls-…apk` | Согласованные версии hostapd для обоих радио |
 | `luci-app-h5000m-fancontrol-…apk` | Управление вентилятором отдельно |
 | `sha256sums.txt` | Контрольные суммы (`sha256sum -c sha256sums.txt`) |
 
@@ -359,7 +363,7 @@ reboot
 ```sh
 cat /etc/openwrt_release | grep DESCRIPTION
 free -m                                        # объём RAM
-apk info -v | grep -E 'mt7996e|mt76-core'      # -r103 = пропатченный mt76
+apk info -v | grep -E 'mt7996e|mt76-core'      # -r105 = пропатченный mt76
 apk update && apk add kmod-tcp-bbr             # официальные kmod ставятся → vermagic родной
 /etc/init.d/h5000m-fancontrol status           # running
 cat /sys/class/thermal/thermal_zone0/temp      # температура CPU, м°C
