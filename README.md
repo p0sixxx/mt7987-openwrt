@@ -19,8 +19,6 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 
 ## Готовые прошивки
 
-В [релизе 25.12.7-p0six](https://github.com/p0sixxx/mt7987-openwrt/releases/tag/25.12.7-p0six) исправлены скрипты первого запуска Wi-Fi.
-
 | Устройство | Образ для обновления OpenWrt |
 | --- | --- |
 | Hiveton / AirPi H5000M | [Скачать sysupgrade.bin](https://github.com/p0sixxx/mt7987-openwrt/releases/download/25.12.7-p0six/openwrt-25.12.7-p0six-mediatek-filogic-hiveton_h5000m-squashfs-sysupgrade.bin) |
