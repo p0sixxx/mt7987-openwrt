@@ -19,6 +19,8 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 
 ## Готовые прошивки
 
+Прошивка 25.12.7-p0six проверена на GL.iNet Beryl 7 (GL-MT3600BE) и Hiveton / AirPi H5000M. На обоих устройствах всё работает штатно.
+
 | Устройство | Образ для обновления OpenWrt |
 | --- | --- |
 | Hiveton / AirPi H5000M | [Скачать sysupgrade.bin](https://github.com/p0sixxx/mt7987-openwrt/releases/download/25.12.7-p0six/openwrt-25.12.7-p0six-mediatek-filogic-hiveton_h5000m-squashfs-sysupgrade.bin) |
