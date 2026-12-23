@@ -406,8 +406,11 @@ jobs:
           find bin -type f \( -name 'kmod-mt76-core-*.apk' -o -name 'kmod-mt76-connac-*.apk' \
             -o -name 'wpad-basic-mbedtls-*.apk' -o -name 'hostapd-common-*.apk' \
             -o -name 'kmod-mt7996e-*.apk' -o -name 'luci-app-h5000m-fancontrol-*.apk' \) -exec cp {} ../localpkgs/ \;
+          ru_apk=luci-i18n-h5000m-fancontrol-ru-0.261115.03849.apk
+          wget -q "https://github.com/FAN789/luci-app-h5000m-fancontrol/releases/download/v2.1.3/$ru_apk" -O "../localpkgs/$ru_apk"
+          echo "c8106a29089275a664d6389c01697837a906332482dfdc945ba26a5c09a355f7  ../localpkgs/$ru_apk" | sha256sum -c -
           ls -l ../localpkgs
-          test "$(ls ../localpkgs | wc -l)" -eq 6
+          test "$(ls ../localpkgs | wc -l)" -eq 7
 
       - name: Patch device tree inside the ImageBuilder kernel FIT
         working-directory: ib
@@ -446,7 +449,7 @@ jobs:
             "$GITHUB_WORKSPACE/files/etc/uci-defaults/90-wifi-country"
           ! grep -rq '@COUNTRY@' "$GITHUB_WORKSPACE/files"
           make image PROFILE="$PROFILE" EXTRA_IMAGE_NAME="$IMAGE_NAME" FILES="$GITHUB_WORKSPACE/files" \
-            PACKAGES="luci luci-app-h5000m-fancontrol kmod-mt7996e ethtool ${{ inputs.extra_packages }}"
+            PACKAGES="luci luci-app-h5000m-fancontrol luci-i18n-h5000m-fancontrol-ru kmod-mt7996e ethtool ${{ inputs.extra_packages }}"
           ls -l bin/targets/${TARGET}/${SUBTARGET}/
 
       - name: Verify image
@@ -463,6 +466,7 @@ jobs:
           for pkg in wpad-basic-mbedtls hostapd-common; do
             grep -E "^$pkg .*-${HOSTAPD_RELEASE}$" "$MAN"
           done
+          grep -q '^luci-i18n-h5000m-fancontrol-ru - 0\.261115\.03849$' "$MAN"
           grep -q '^luci-app-h5000m-fancontrol ' "$MAN"
           mkdir -p ../cmp/ours ../cmp/off
           tar -xf "$IMG" -C ../cmp/ours --wildcards '*/kernel' 2>/dev/null || true
@@ -488,6 +492,8 @@ jobs:
           R1=$(find ../cmp/ours -name root -type f)
           unsquashfs -ll "$R1" etc/hotplug.d/iface/99-rtl8221b-eee-off | grep -F '99-rtl8221b-eee-off' \
             || { echo "EEE hotplug script missing from image"; exit 1; }
+          unsquashfs -cat "$R1" usr/lib/lua/luci/i18n/h5000m-fancontrol.ru.lmo > ../cmp/fan-ru.lmo
+          test -s ../cmp/fan-ru.lmo
           unsquashfs -cat "$R1" usr/share/hostap/hostapd.uc > ../cmp/hostapd.uc
           grep -q 'iface_pending_phy_wait(pending)' ../cmp/hostapd.uc
           grep -q 'iface.csa_in_progress()' ../cmp/hostapd.uc

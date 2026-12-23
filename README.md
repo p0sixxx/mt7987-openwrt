@@ -19,6 +19,8 @@ FIT-образа ядра и набор пакетов в rootfs. Поэтому
 
 ## Готовые прошивки
 
+В образы для обеих моделей включён русский перевод Fan Control (`luci-i18n-h5000m-fancontrol-ru`). Чтобы увидеть перевод, выберите **Русский** в **System → System → Language and Style** и сохраните настройки. Версия самого Fan Control — 2.1.0-r1.
+
 Прошивка 25.12.7-p0six проверена на GL.iNet Beryl 7 (GL-MT3600BE) и Hiveton / AirPi H5000M. На обоих устройствах всё работает штатно.
 
 | Устройство | Образ для обновления OpenWrt |
@@ -196,8 +198,8 @@ txp->fw.flags |= cpu_to_le16(MT_CT_INFO_APPLY_TXD);
 Сборка падает, если не выполнено хотя бы одно условие:
 
 - журнал компиляции mt76 подтверждает применение патчей 9990, 9991 и 9992;
-- собраны ровно 6 пакетов: `kmod-mt76-core`, `kmod-mt76-connac`, `kmod-mt7996e`,
-  `luci-app-h5000m-fancontrol`, `hostapd-common` и `wpad-basic-mbedtls`;
+- собраны ровно 7 пакетов: `kmod-mt76-core`, `kmod-mt76-connac`, `kmod-mt7996e`,
+  `luci-app-h5000m-fancontrol`, `luci-i18n-h5000m-fancontrol-ru`, `hostapd-common` и `wpad-basic-mbedtls`;
 - в manifest образа `kmod-mt7996e` с пропатченным release (`-r105`), обе сборки hostapd имеют ревизию r111, есть fancontrol и `ethtool`;
 - **sha256 ядра в нашем образе равен sha256 ядра в официальном sysupgrade;**
 - в DTB нашего образа нет `cpu-active-high/low`, `cpu-passive`, но есть `cpu-active-hot`;
